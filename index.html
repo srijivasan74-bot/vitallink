@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VITALINK - Wearable Health Dashboard</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Space+Grotesk:wght@300;400;500;600&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+
+<body>
+  <div class="bg-grid"></div>
+  <div class="bg-orb orb1"></div>
+  <div class="bg-orb orb2"></div>
+  <div class="bg-orb orb3"></div>
+
+  <!-- NAV -->
+  <nav id="mainNav" style="display:none;">
+    <div class="nav-logo">
+      <div class="pulse-dot"></div>
+      VITALINK
+    </div>
+    <div class="nav-user">
+      <span class="status-badge" id="connStatusBadge">LIVE</span>
+      <span style="font-size:13px;color:var(--muted)" id="navUserName">Loading...</span>
+      <div class="nav-avatar" id="navAvatar">--</div>
+      <button class="sos-btn" onclick="triggerSOS()">SOS</button>
+      <button onclick="logout()"
+        style="background:none; border:none; color:var(--accent-red); cursor:pointer; font-size:12px; margin-left:10px;">Logout</button>
+    </div>
+  </nav>
+
+  <!-- TABS -->
+  <div class="tabs" id="mainTabs" style="display:none;">
+    <button class="tab-btn active" onclick="showPage('dashboard',this)">DASHBOARD</button>
+    <button class="tab-btn" onclick="showPage('vitals',this)">VITALS</button>
+    <button class="tab-btn" onclick="showPage('connect',this)">CONNECT WATCH</button>
+    <button class="tab-btn" onclick="showPage('sms',this)">SMS ALERTS</button>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- DASHBOARD PAGE -->
+    <div id="page-dashboard" class="page">
+      <div class="top-row">
+        <!-- Precautions -->
+        <div class="alert-card precaution" onclick="showToast('⚠️ Viewing precaution alerts')">
+          <div class="alert-header">
+            <div>
+              <div class="alert-count amber" id="precautionCount">0</div>
+              <div class="alert-label">PRECAUTIONS</div>
+            </div>
+            <div class="alert-icon amber">⚠️</div>
+          </div>
+          <div class="alert-list" id="precautionList">
+          </div>
+        </div>
+
+        <!-- SOS Alerts -->
+        <div class="alert-card sos" onclick="triggerSOS()">
+          <div class="alert-header">
+            <div>
+              <div class="alert-count red" id="sosCount">0</div>
+              <div class="alert-label">SOS ALERTS</div>
+            </div>
+            <div class="alert-icon red">🆘</div>
+          </div>
+          <div class="alert-desc" style="margin-top:8px;">Emergency broadcast system. One press alerts all emergency
+            contacts with GPS location.</div>
+        </div>
+
+        <!-- Status Overview -->
+        <div class="alert-card status">
+          <div class="alert-header">
+            <div>
+              <div class="alert-count blue">✓</div>
+              <div class="alert-label">SYSTEM STATUS</div>
+            </div>
+            <div class="alert-icon blue">📡</div>
+          </div>
+          <div class="alert-list">
+            <div class="alert-item">
+              <div class="dot green"></div>Watch connected <span id="connTypeTxt"></span>
+            </div>
+            <div class="alert-item">
+              <div class="dot green"></div>Data sync · Real-time
+            </div>
+            <div class="alert-item">
+              <div class="dot blue"></div>Battery · <span id="battLvlTxt">--%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vitals + Watch Row -->
+      <div class="vitals-row">
+        <!-- 4 vital mini cards -->
+        <div class="vitals-grid">
+          <div class="vital-card heart" onclick="showPage('vitals', document.querySelector('.tab-btn:nth-child(2)'))">
+            <div class="vital-icon">❤️</div>
+            <div class="vital-value red" id="hrValue">--</div>
+            <div class="vital-unit">BPM</div>
+            <div class="vital-label">HEART RATE</div>
+          </div>
+          <div class="vital-card spo2">
+            <div class="vital-icon">💧</div>
+            <div class="vital-value blue" id="spo2Value">--</div>
+            <div class="vital-unit">%</div>
+            <div class="vital-label">SpO2</div>
+          </div>
+          <div class="vital-card temp">
+            <div class="vital-icon">🌡️</div>
+            <div class="vital-value amber" id="tempValue">--</div>
+            <div class="vital-unit">°C</div>
+            <div class="vital-label">TEMPERATURE</div>
+          </div>
+          <div class="vital-card pulse">
+            <div class="vital-icon">〰️</div>
+            <div class="vital-value purple" id="pulseValue">--</div>
+            <div class="vital-unit">BPM</div>
+            <div class="vital-label">PULSE RATE</div>
+          </div>
+        </div>
+
+        <!-- ECG Wave -->
+        <div class="ecg-canvas">
+          <div class="ecg-title">LIVE ECG STREAM</div>
+          <canvas id="ecgCanvas" width="500" height="80"></canvas>
+        </div>
+
+        <!-- Watch -->
+        <div class="watch-panel">
+          <div class="watch-title">DEVICE</div>
+          <div class="watch-svg-wrap">
+            <svg viewBox="0 0 110 160" xmlns="http://www.w3.org/2000/svg">
+              <rect x="36" y="0" width="38" height="22" rx="6" fill="rgba(0,194,255,0.15)" stroke="rgba(0,194,255,0.3)"
+                stroke-width="1" />
+              <rect x="12" y="20" width="86" height="90" rx="20" fill="rgba(10,20,40,0.9)" stroke="rgba(0,194,255,0.5)"
+                stroke-width="1.5" />
+              <rect x="17" y="25" width="76" height="80" rx="16" fill="rgba(0,0,0,0.6)" stroke="rgba(0,194,255,0.15)"
+                stroke-width="0.5" />
+              <text x="55" y="54" text-anchor="middle" font-family="Orbitron, monospace" font-size="7"
+                fill="rgba(232,244,255,0.4)" letter-spacing="1">HEART RATE</text>
+              <text x="55" y="70" text-anchor="middle" font-family="Orbitron, monospace" font-size="16" fill="#ff4d6d"
+                font-weight="700" id="watchHR">--</text>
+              <text x="55" y="79" text-anchor="middle" font-family="Orbitron, monospace" font-size="7"
+                fill="rgba(255,77,109,0.6)">BPM</text>
+              <rect x="36" y="110" width="38" height="22" rx="6" fill="rgba(0,194,255,0.15)"
+                stroke="rgba(0,194,255,0.3)" stroke-width="1" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Row -->
+      <div class="bottom-row">
+        <div class="section-card">
+          <div class="section-title">RECENT EVENTS</div>
+          <div style="display:flex;flex-direction:column;gap:8px;" id="eventLog">
+            <div class="alert-item" style="padding:8px 10px;border-radius:10px;background:var(--surface2)">
+              <div class="dot green"></div><span style="font-size:12px;flex:1">App Initialized</span>
+            </div>
+          </div>
+        </div>
+        <div class="section-card">
+          <div class="section-title">EMERGENCY CONTACTS QUICK VIEW</div>
+          <div class="sms-list" id="quickSmsList">
+            <div style="font-size:12px;color:var(--muted)">Manage contacts in SMS Alerts tab</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VITALS PAGE -->
+    <div id="page-vitals" class="page">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;">
+        <div class="vital-card heart" style="padding:24px">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+            <span style="font-size:24px">❤️</span>
+            <div style="font-size:11px;font-weight:600;letter-spacing:2px;color:var(--muted)">HEART RATE</div>
+          </div>
+          <div class="vital-value red" style="font-size:48px" id="hrBig">--</div>
+          <canvas id="hrChart" width="400" height="80" style="width:100%;margin-top:14px;border-radius:6px"></canvas>
+        </div>
+        <div class="vital-card spo2" style="padding:24px">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+            <span style="font-size:24px">💧</span>
+            <div style="font-size:11px;font-weight:600;letter-spacing:2px;color:var(--muted)">SpO2</div>
+          </div>
+          <div class="vital-value blue" style="font-size:48px" id="spo2Big">--</div>
+          <canvas id="spo2Chart" width="400" height="80" style="width:100%;margin-top:14px;border-radius:6px"></canvas>
+        </div>
+        <div class="vital-card temp" style="padding:24px">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+            <span style="font-size:24px">🌡️</span>
+            <div style="font-size:11px;font-weight:600;letter-spacing:2px;color:var(--muted)">BODY TEMPERATURE</div>
+          </div>
+          <div class="vital-value amber" style="font-size:48px" id="tempBig">--</div>
+        </div>
+        <div class="vital-card pulse" style="padding:24px">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+            <span style="font-size:24px">〰️</span>
+            <div style="font-size:11px;font-weight:600;letter-spacing:2px;color:var(--muted)">PULSE WAVEFORM</div>
+          </div>
+          <div class="vital-value purple" style="font-size:48px" id="pulseBig">--</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONNECT WATCH PAGE -->
+    <div id="page-connect" class="page">
+      <div style="margin-bottom:20px">
+        <div
+          style="font-size:20px;font-family:'Orbitron',monospace;font-weight:700;color:var(--accent-blue);margin-bottom:6px">
+          DEVICE PAIRING</div>
+      </div>
+      <div class="connect-grid" style="margin-bottom:20px">
+        <div class="connect-card" id="card-bluetooth">
+          <div class="connect-icon">📶</div>
+          <div class="connect-name">Bluetooth LE</div>
+          <button class="connect-btn disconnected" onclick="connectDevice('BLE')">CONNECT ↗</button>
+        </div>
+        <div class="connect-card" id="card-wifi">
+          <div class="connect-icon">📡</div>
+          <div class="connect-name">Wi-Fi Sync</div>
+          <button class="connect-btn disconnected" onclick="connectDevice('WiFi')">CONNECT ↗</button>
+        </div>
+        <div class="connect-card" id="card-nfc">
+          <div class="connect-icon">🔁</div>
+          <div class="connect-name">NFC Tap-to-Pair</div>
+          <button class="connect-btn disconnected" onclick="connectDevice('NFC')">CONNECT ↗</button>
+        </div>
+        <div class="connect-card" id="card-usb">
+          <div class="connect-icon">🔌</div>
+          <div class="connect-name">USB-C Dock</div>
+          <button class="connect-btn disconnected" onclick="connectDevice('USB')">CONNECT ↗</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SMS ALERTS PAGE -->
+    <div id="page-sms" class="page">
+      <div style="margin-bottom:20px">
+        <div
+          style="font-size:20px;font-family:'Orbitron',monospace;font-weight:700;color:var(--accent-green);margin-bottom:6px">
+          SMS ALERT SYSTEM</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
+        <div class="section-card">
+          <div class="section-title">CONTACTS & ROUTING</div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px" id="fullContactList">
+          </div>
+          <button class="add-contact-btn" onclick="addContact()">+ ADD EMERGENCY CONTACT</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- LOGIN/REGISTER PAGE -->
+    <div id="page-auth" class="page active">
+      <!-- Astrobots Project Watermark -->
+      <div
+        style="position: absolute; bottom: 15px; right: 20px; font-size: 11px; letter-spacing: 2px; color: rgba(255,255,255,0.4); z-index: 100;">
+        A PROJECT BY ASTROBOTS
+      </div>
+      <div class="login-wrap">
+        <div class="login-card" id="authFormCard">
+          <div class="login-logo">
+            <div class="login-logo-text">VITALINK</div>
+            <div class="login-sub">Wearable Health Intelligence Platform</div>
+          </div>
+          <div id="loginView">
+            <div class="input-group">
+              <label class="input-label">EMAIL ADDRESS</label>
+              <input class="input-field" type="email" id="logEmail">
+            </div>
+            <div class="input-group">
+              <label class="input-label">PASSWORD</label>
+              <input class="input-field" type="password" id="logPass">
+            </div>
+            <button class="login-btn" onclick="login()">SIGN IN</button>
+            <button class="login-btn" onclick="adminLogin()"
+              style="margin-top:10px; background: linear-gradient(135deg, rgba(0,255,150,0.15), rgba(0,150,100,0.2)); border: 1px solid rgba(0,255,150,0.3); color: #00ff96;">⚡
+              ADMIN ACCESS</button>
+            <div class="login-divider">— or —</div>
+            <div class="login-footer">
+              Don't have an account? <a onclick="toggleAuthView(false)">Sign up</a>
+            </div>
+          </div>
+          <!-- Register view -->
+          <div id="registerView" style="display:none;">
+            <div class="input-group">
+              <label class="input-label">FULL NAME</label>
+              <input class="input-field" type="text" id="regName">
+            </div>
+            <div class="input-group">
+              <label class="input-label">EMAIL ADDRESS</label>
+              <input class="input-field" type="email" id="regEmail">
+            </div>
+            <div class="input-group">
+              <label class="input-label">PASSWORD</label>
+              <input class="input-field" type="password" id="regPass">
+            </div>
+            <div class="input-group">
+              <label class="input-label">CONFIRM PASSWORD</label>
+              <input class="input-field" type="password" id="regPass2">
+            </div>
+            <button class="login-btn" onclick="register()">REGISTER</button>
+            <div class="login-divider">— or —</div>
+            <div class="login-footer">
+              Already have an account? <a onclick="toggleAuthView(true)">Sign in</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script src="dashboard.js"></script>
+</body>
+
+</html>
